@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskPilot AI</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --panel:#fff; --ink:#172033; --muted:#64748b; --accent:#315ee8; --line:#e5eaf2; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+    .app { max-width:1050px; min-height:100vh; margin:auto; display:flex; flex-direction:column; padding:24px; }
+    header { display:flex; align-items:center; gap:12px; padding:8px 0 22px; border-bottom:1px solid var(--line); }
+    .logo { width:42px;height:42px;border-radius:13px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800; }
+    h1 { font-size:20px; margin:0; } .sub { color:var(--muted);font-size:13px;margin-top:3px; }
+    .status { margin-left:auto; font-size:12px;color:#16834b;background:#e8f8ef;padding:7px 10px;border-radius:20px; }
+    main { flex:1; display:flex; flex-direction:column; padding:28px 0; }
+    .welcome { text-align:center; margin:20px auto 28px; max-width:620px; }
+    .welcome h2 { font-size:30px;margin:0 0 10px; } .welcome p { color:var(--muted);line-height:1.6;margin:0; }
+    .suggestions { display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0 26px; }
+    .suggestion { text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:15px;cursor:pointer;color:var(--ink); }
+    .suggestion:hover { border-color:var(--accent); } .suggestion strong { display:block;margin-bottom:5px; } .suggestion span { color:var(--muted);font-size:12px; }
+    #messages { display:flex;flex-direction:column;gap:14px;max-width:800px;width:100%;margin:0 auto 20px; }
+    .message { padding:14px 16px;border-radius:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere; }
+    .user { align-self:flex-end;background:#e5edff;max-width:85%; } .assistant { align-self:flex-start;background:var(--panel);border:1px solid var(--line);max-width:90%; }
+    .composer { max-width:800px;width:100%;margin:auto auto 0;display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:10px;box-shadow:0 8px 30px #1720330a; }
+    textarea { flex:1;border:0;outline:0;resize:vertical;min-height:48px;max-height:160px;font:inherit;padding:10px;background:transparent;color:var(--ink); }
+    button.send { border:0;border-radius:12px;background:var(--accent);color:white;padding:0 20px;font-weight:700;cursor:pointer; }
+    button:disabled { opacity:.55;cursor:wait; } footer { text-align:center;color:var(--muted);font-size:12px;padding:18px 0 0; }
+    @media(max-width:650px){.app{padding:15px}.suggestions{grid-template-columns:1fr}.welcome h2{font-size:25px}.status{display:none}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">TP</div>
+    <div><h1>TaskPilot AI</h1><div class="sub">Your intelligent task assistant</div></div>
+    <div class="status">● AI assistant</div>
+  </header>
+  <main>
+    <section class="welcome" id="welcome">
+      <h2>How can I help you today?</h2>
+      <p>Ask a question, calculate something, save a note, or search your saved notes.</p>
+    </section>
+    <section class="suggestions" id="suggestions">
+      <button class="suggestion" data-prompt="Calculate 250 * 18"><strong>Calculator</strong><span>Calculate 250 × 18</span></button>
+      <button class="suggestion" data-prompt="Save a note: My project meeting is on Friday."><strong>Save a note</strong><span>Store useful information</span></button>
+      <button class="suggestion" data-prompt="Search my notes for project meeting."><strong>Search notes</strong><span>Find saved information</span></button>
+    </section>
+    <section id="messages" aria-live="polite"></section>
+    <form class="composer" id="chat-form">
+      <textarea id="message" placeholder="Message TaskPilot AI..." required></textarea>
+      <button class="send" id="send" type="submit">Send</button>
+    </form>
+  </main>
+  <footer>TaskPilot AI · Flask · Gemini API · MySQL</footer>
+</div>
+<script>
+  const CHAT_ENDPOINT = {{ chat_endpoint|tojson }};
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("message");
+  const send = document.getElementById("send");
+  const messages = document.getElementById("messages");
+  const welcome = document.getElementById("welcome");
+  const suggestions = document.getElementById("suggestions");
+
+  function addMessage(text, role) {
+    const item = document.createElement("div");
+    item.className = "message " + role;
+    item.textContent = text;
+    messages.appendChild(item);
+    item.scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+
+  async function sendMessage(message) {
+    if (!message.trim()) return;
+    welcome.hidden = true;
+    suggestions.hidden = true;
+    addMessage(message, "user");
+    input.value = "";
+    send.disabled = true;
+    send.textContent = "…";
+    try {
+      const response = await fetch(CHAT_ENDPOINT, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({message})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed.");
+      addMessage(data.response, "assistant");
+    } catch (error) {
+      addMessage("Error: " + error.message, "assistant");
+    } finally {
+      send.disabled = false;
+      send.textContent = "Send";
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    sendMessage(input.value);
+  });
+  document.querySelectorAll(".suggestion").forEach(button => {
+    button.addEventListener("click", () => sendMessage(button.dataset.prompt));
+  });
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+</script>
+</body>
+</html>
